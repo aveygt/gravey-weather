@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "gravey-weather",
+  "name": "Gravey Weather",
+  "version": "1.0.0",
+  "author": "Grant Avey",
+  "license": "MIT",
+  "description": "Seven-day forecast for the Omarchy bar, with a horizontal hi-lo temperature graph painted in solid blocks.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Forecast",
+    "description": "Current conditions in the bar; click for a 7-day hi-lo graph",
+    "category": "Info",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {
+      "unit": "Auto",
+      "refreshMinutes": 15,
+      "showTempInBar": true,
+      "blockCount": 28
+    },
+    "schema": [
+      {
+        "key": "unit",
+        "type": "enum",
+        "label": "Temperature unit",
+        "options": ["Auto", "Imperial", "Metric"],
+        "defaultValue": "Auto",
+        "description": "Auto follows the system locale. Colors always use the Fahrenheit bands."
+      },
+      {
+        "key": "refreshMinutes",
+        "type": "integer",
+        "label": "Refresh interval (minutes)",
+        "min": 1,
+        "max": 120,
+        "step": 1,
+        "defaultValue": 15
+      },
+      {
+        "key": "showTempInBar",
+        "type": "boolean",
+        "label": "Show temperature in the bar",
+        "defaultValue": true
+      },
+      {
+        "key": "blockCount",
+        "type": "integer",
+        "label": "Blocks across the hi-lo graph",
+        "min": 12,
+        "max": 40,
+        "step": 1,
+        "defaultValue": 28,
+        "description": "How many solid blocks span the week's temperature range."
+      }
+    ]
+  }
+}
