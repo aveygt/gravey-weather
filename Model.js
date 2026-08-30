@@ -157,6 +157,28 @@ function colorForDisplayTemp(temp, useImperial) {
   return colorForTempF(useImperial ? temp : toFahrenheit(temp))
 }
 
+function tempLegendEntries(useImperial) {
+  var imperial = useImperial === true
+  var entries = []
+  for (var i = 0; i < TEMP_BANDS.length; i++) {
+    var band = TEMP_BANDS[i]
+    var minF = band.min
+    var label
+    if (!isFinite(minF)) {
+      label = imperial ? "<25\u00b0" : ("<" + roundedTemp(toCelsius(25)) + "\u00b0")
+    } else {
+      var display = imperial ? minF : roundedTemp(toCelsius(minF))
+      label = display + "\u00b0"
+    }
+    entries.push({
+      color: band.color,
+      label: label,
+      minF: isFinite(minF) ? minF : null
+    })
+  }
+  return entries
+}
+
 function openMeteoForecastUrl(latitude, longitude) {
   return "https://api.open-meteo.com/v1/forecast"
     + "?latitude=" + encodeURIComponent(String(latitude))
@@ -799,6 +821,32 @@ function buildRangeBlocks(dayLow, dayHigh, scaleMin, scaleMax, blockCount, useIm
   return blocks
 }
 
+function buildDayHourBlocks(hourlySlots, useImperial) {
+  var slots = hourlySlots || []
+  var blocks = []
+  for (var hour = 0; hour < TIMELINE_SLOTS; hour++) {
+    var item = hour < slots.length ? slots[hour] : null
+    var temp = displayTempForHour(item, useImperial)
+    var hasTemp = temp !== "" && temp !== undefined && temp !== null
+    blocks.push({
+      filled: hasTemp,
+      ch: hasTemp ? BLOCK_CHAR : EMPTY_CHAR,
+      temp: hasTemp ? temp : "",
+      hour: hour,
+      color: hasTemp ? colorForDisplayTemp(temp, useImperial) : ""
+    })
+  }
+  return blocks
+}
+
+function forecastHourAxisLabels() {
+  return [
+    { hour: 0, text: hourLabel(0) },
+    { hour: 12, text: hourLabel(12) },
+    { hour: 23, text: hourLabel(23) }
+  ]
+}
+
 function buildForecastView(report, options) {
   options = options || {}
   var today = options.today || ""
@@ -807,6 +855,7 @@ function buildForecastView(report, options) {
   var formatter = options.dayFormatter
   var days = parseForecastDays(report)
   var scale = weekScale(days, useImperial)
+  var allHours = parseHourlyHours(report)
   var rows = []
 
   for (var i = 0; i < days.length; i++) {
@@ -823,7 +872,8 @@ function buildForecastView(report, options) {
       highText: high + "\u00b0",
       humidity: day.humidity,
       humidityText: day.humidity === "" || day.humidity === undefined || day.humidity === null ? "" : day.humidity + "%",
-      blocks: buildRangeBlocks(low, high, scale.min, scale.max, blockCount, useImperial)
+      blocks: buildRangeBlocks(low, high, scale.min, scale.max, blockCount, useImperial),
+      hourBlocks: buildDayHourBlocks(hoursForDate(allHours, day.date), useImperial)
     })
   }
 
@@ -898,6 +948,7 @@ if (typeof module !== "undefined") {
     forecastDayLabel: forecastDayLabel,
     colorForTempF: colorForTempF,
     colorForDisplayTemp: colorForDisplayTemp,
+    tempLegendEntries: tempLegendEntries,
     openMeteoForecastUrl: openMeteoForecastUrl,
     nwsActiveAlertsUrl: nwsActiveAlertsUrl,
     nhcCurrentStormsUrl: nhcCurrentStormsUrl,
@@ -932,6 +983,8 @@ if (typeof module !== "undefined") {
     weekScale: weekScale,
     clampedBlockCount: clampedBlockCount,
     buildRangeBlocks: buildRangeBlocks,
+    buildDayHourBlocks: buildDayHourBlocks,
+    forecastHourAxisLabels: forecastHourAxisLabels,
     buildForecastView: buildForecastView,
     currentIcon: currentIcon,
     barLabel: barLabel,

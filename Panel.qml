@@ -106,6 +106,8 @@ Panel {
   property string detectedLocation: ""
   property string label: ""
   property string selectedDate: ""
+  property string forecastMode: "range"
+  readonly property bool forecastTimelineMode: forecastMode === "timeline"
 
   readonly property string todayString: Qt.formatDate(new Date(), "yyyy-MM-dd")
   readonly property int currentHour: parseInt(Qt.formatDateTime(new Date(), "H"), 10)
@@ -169,7 +171,23 @@ Panel {
   readonly property int forecastRowGap: Style.space(6)
   readonly property real timelineWidth: root.timelineLabelWidth + root.timelineLabelGap + root.timelineHoursWidth
   readonly property real forecastBarWidth: root.blockCount * root.blockSize + Math.max(0, root.blockCount - 1) * root.blockGap
-  readonly property real forecastRowWidth: root.forecastLabelWidth + root.forecastIconWidth + root.forecastTempWidth + root.forecastBarWidth + root.forecastTempWidth + root.forecastHumidityWidth + root.forecastRowGap * 5
+  readonly property real forecastHourBarWidth: Model.TIMELINE_SLOTS * root.blockSize + Math.max(0, Model.TIMELINE_SLOTS - 1) * root.blockGap
+  readonly property real forecastRangeRowWidth: root.forecastLabelWidth + root.forecastIconWidth + root.forecastTempWidth + root.forecastBarWidth + root.forecastTempWidth + root.forecastHumidityWidth + root.forecastRowGap * 5
+  readonly property real forecastTimelineRowWidth: root.forecastLabelWidth + root.forecastIconWidth + root.forecastHourBarWidth + root.forecastRowGap * 2
+  readonly property real forecastRowWidth: Math.max(root.forecastRangeRowWidth, root.forecastTimelineRowWidth)
+  readonly property int forecastLegendGap: Style.space(12)
+  readonly property int forecastLegendWidth: root.blockSize + Style.space(4) + Style.space(36)
+  readonly property real forecastSectionWidth: root.forecastRowWidth
+    + (root.forecastTimelineMode ? root.forecastLegendGap + root.forecastLegendWidth : 0)
+  readonly property real forecastLeadingWidth: root.forecastLabelWidth + root.forecastIconWidth + root.forecastRowGap
+  readonly property real forecastAxisLeft: root.forecastTimelineMode
+    ? root.forecastLeadingWidth
+    : root.forecastLeadingWidth + root.forecastRowGap
+  readonly property real forecastAxisWidth: root.forecastTimelineMode
+    ? root.forecastHourBarWidth
+    : root.forecastTempWidth + root.forecastRowGap + root.forecastBarWidth + root.forecastRowGap + root.forecastTempWidth
+  readonly property var forecastHourAxis: Model.forecastHourAxisLabels()
+  readonly property var forecastTempLegend: Model.tempLegendEntries(useImperial)
   readonly property color emptyBlockColor: Qt.rgba(root.barForeground.r, root.barForeground.g, root.barForeground.b, 0.14)
 
   Text {
@@ -505,9 +523,9 @@ Panel {
     centerOnBar: true
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Math.max(
-      Style.space(620),
+      Style.space(680),
       root.timelineWidth + Style.space(48),
-      root.forecastRowWidth + Style.space(48)
+      root.forecastSectionWidth + Style.space(64)
     ))
     contentHeight: panel.fittedContentHeight(weatherColumn.implicitHeight)
 
@@ -1098,126 +1116,277 @@ Panel {
           Item {
             visible: root.forecastDays.length > 0
             width: parent.width
-            height: forecastColumn.height
+            height: forecastSection.height
 
-            Column {
-              id: forecastColumn
-              width: root.forecastRowWidth
+              Column {
+              id: forecastSection
+              width: root.forecastSectionWidth
               anchors.horizontalCenter: parent.horizontalCenter
               spacing: Style.space(8)
 
-              Repeater {
-                model: root.forecastDays
+              Row {
+                id: forecastModeGroup
+                spacing: Style.space(2)
 
-                Rectangle {
-                  required property var modelData
-                  width: forecastColumn.width
-                  height: Math.max(Style.space(24), rowBody.height + Style.space(6))
-                  radius: Style.cornerRadius
-                  color: {
-                    if (modelData.date === root.selectedDayDate)
-                      return Style.hoverFillFor(root.barForeground, Color.accent)
-                    if (dayHover.containsMouse)
-                      return Style.hoverFillFor(root.barForeground, Color.accent)
-                    return "transparent"
+                Button {
+                  text: "high-low"
+                  selected: !root.forecastTimelineMode
+                  bordered: true
+                  focusable: false
+                  foreground: root.barForeground
+                  accent: Color.accent
+                  fontFamily: root.bar.fontFamily
+                  fontSize: Style.font.caption
+                  horizontalPadding: Style.space(6)
+                  verticalPadding: Style.space(1)
+                  onClicked: root.forecastMode = "range"
+                }
+
+                Button {
+                  text: "timeline"
+                  selected: root.forecastTimelineMode
+                  bordered: true
+                  focusable: false
+                  foreground: root.barForeground
+                  accent: Color.accent
+                  fontFamily: root.bar.fontFamily
+                  fontSize: Style.font.caption
+                  horizontalPadding: Style.space(6)
+                  verticalPadding: Style.space(1)
+                  onClicked: root.forecastMode = "timeline"
+                }
+              }
+
+              Item {
+                width: root.forecastRowWidth
+                height: forecastAxisHeader.height
+                visible: root.forecastDays.length > 0
+
+                Item {
+                  id: forecastAxisHeader
+                  anchors.left: parent.left
+                  anchors.leftMargin: root.forecastAxisLeft
+                  width: root.forecastAxisWidth
+                  height: Style.font.caption + Style.space(2)
+
+                  Text {
+                    visible: !root.forecastTimelineMode
+                    width: root.forecastTempWidth
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
+                    text: "low"
+                    color: Qt.darker(root.barForeground, 1.45)
+                    font.family: root.bar.fontFamily
+                    font.pixelSize: Style.font.caption
+                    font.letterSpacing: 0.5
+                    horizontalAlignment: Text.AlignRight
                   }
 
-                  Row {
-                    id: rowBody
+                  Text {
+                    visible: !root.forecastTimelineMode
+                    width: root.forecastTempWidth
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    spacing: root.forecastRowGap
+                    textFormat: Text.PlainText
+                    text: "high"
+                    color: Qt.darker(root.barForeground, 1.45)
+                    font.family: root.bar.fontFamily
+                    font.pixelSize: Style.font.caption
+                    font.letterSpacing: 0.5
+                  }
 
-                    Text {
-                      width: root.forecastLabelWidth
-                      textFormat: Text.PlainText
-                      text: modelData.label.toUpperCase()
-                      color: modelData.date === root.selectedDayDate ? root.barForeground : Qt.darker(root.barForeground, 1.25)
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.bodySmall
-                      font.letterSpacing: 0.8
-                      font.bold: modelData.date === root.selectedDayDate
-                      elide: Text.ElideRight
-                      anchors.verticalCenter: parent.verticalCenter
-                    }
+                  Item {
+                    visible: root.forecastTimelineMode
+                    anchors.fill: parent
 
-                    Text {
-                      width: root.forecastIconWidth
-                      textFormat: Text.PlainText
-                      text: modelData.icon
-                      color: root.barForeground
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.title
-                      horizontalAlignment: Text.AlignHCenter
-                      anchors.verticalCenter: parent.verticalCenter
-                    }
+                    Repeater {
+                      model: root.forecastHourAxis
 
-                    Text {
-                      width: root.forecastTempWidth
-                      textFormat: Text.PlainText
-                      text: modelData.lowText
-                      color: Qt.darker(root.barForeground, 1.45)
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.body
-                      horizontalAlignment: Text.AlignRight
-                      anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Row {
-                      spacing: root.blockGap
-                      anchors.verticalCenter: parent.verticalCenter
-
-                      Repeater {
-                        model: modelData.blocks
-
-                        Text {
-                          required property var modelData
-                          width: root.blockSize
-                          height: root.blockSize
-                          textFormat: Text.PlainText
-                          text: modelData.ch
-                          color: modelData.filled ? modelData.color : root.emptyBlockColor
-                          font.family: root.bar.fontFamily
-                          font.pixelSize: root.blockSize
-                          horizontalAlignment: Text.AlignHCenter
-                          verticalAlignment: Text.AlignVCenter
+                      Text {
+                        required property var modelData
+                        required property int index
+                        x: {
+                          var slot = Math.max(0, Model.TIMELINE_SLOTS - 1)
+                          var t = slot > 0 ? modelData.hour / slot : 0
+                          var w = implicitWidth
+                          if (index === 0) return 0
+                          if (index === root.forecastHourAxis.length - 1)
+                            return Math.max(0, parent.width - w)
+                          return Math.max(0, parent.width * t - w / 2)
                         }
+                        anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.PlainText
+                        text: modelData.text
+                        color: Qt.darker(root.barForeground, 1.45)
+                        font.family: root.bar.fontFamily
+                        font.pixelSize: Style.font.caption
+                        font.letterSpacing: 0.5
                       }
                     }
-
-                    Text {
-                      width: root.forecastTempWidth
-                      textFormat: Text.PlainText
-                      text: modelData.highText
-                      color: root.barForeground
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.body
-                      font.bold: true
-                      anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                      width: root.forecastHumidityWidth
-                      textFormat: Text.PlainText
-                      text: modelData.humidityText
-                      color: Qt.darker(root.barForeground, 1.4)
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.bodySmall
-                      horizontalAlignment: Text.AlignRight
-                      anchors.verticalCenter: parent.verticalCenter
-                    }
-                  }
-
-                  MouseArea {
-                    id: dayHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.selectDay(modelData.date)
                   }
                 }
               }
-            }
+
+              Row {
+                spacing: root.forecastLegendGap
+
+                Column {
+                  id: forecastDaysColumn
+                  width: root.forecastRowWidth
+                  spacing: 0
+
+                  Repeater {
+                    model: root.forecastDays
+
+                    Rectangle {
+                      required property var modelData
+                      width: forecastDaysColumn.width
+                      height: Math.max(Style.space(24), rowBody.height + Style.space(6))
+                      radius: Style.cornerRadius
+                      color: {
+                        if (modelData.date === root.selectedDayDate)
+                          return Style.hoverFillFor(root.barForeground, Color.accent)
+                        if (dayHover.containsMouse)
+                          return Style.hoverFillFor(root.barForeground, Color.accent)
+                        return "transparent"
+                      }
+
+                      Row {
+                        id: rowBody
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        spacing: root.forecastRowGap
+
+                        Text {
+                          width: root.forecastLabelWidth
+                          textFormat: Text.PlainText
+                          text: modelData.label.toUpperCase()
+                          color: modelData.date === root.selectedDayDate ? root.barForeground : Qt.darker(root.barForeground, 1.25)
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: Style.font.bodySmall
+                          font.letterSpacing: 0.8
+                          font.bold: modelData.date === root.selectedDayDate
+                          elide: Text.ElideRight
+                          anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                          width: root.forecastIconWidth
+                          textFormat: Text.PlainText
+                          text: modelData.icon
+                          color: root.barForeground
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: Style.font.title
+                          horizontalAlignment: Text.AlignHCenter
+                          anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                          visible: !root.forecastTimelineMode
+                          width: root.forecastTempWidth
+                          textFormat: Text.PlainText
+                          text: modelData.lowText
+                          color: Qt.darker(root.barForeground, 1.45)
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: Style.font.body
+                          horizontalAlignment: Text.AlignRight
+                          anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Row {
+                          spacing: root.blockGap
+                          anchors.verticalCenter: parent.verticalCenter
+
+                          Repeater {
+                            model: root.forecastTimelineMode ? modelData.hourBlocks : modelData.blocks
+
+                            Text {
+                              required property var modelData
+                              width: root.blockSize
+                              height: root.blockSize
+                              textFormat: Text.PlainText
+                              text: modelData.ch
+                              color: modelData.filled ? modelData.color : root.emptyBlockColor
+                              font.family: root.bar.fontFamily
+                              font.pixelSize: root.blockSize
+                              horizontalAlignment: Text.AlignHCenter
+                              verticalAlignment: Text.AlignVCenter
+                            }
+                          }
+                        }
+
+                        Text {
+                          visible: !root.forecastTimelineMode
+                          width: root.forecastTempWidth
+                          textFormat: Text.PlainText
+                          text: modelData.highText
+                          color: root.barForeground
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: Style.font.body
+                          font.bold: true
+                          anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                          visible: !root.forecastTimelineMode
+                          width: root.forecastHumidityWidth
+                          textFormat: Text.PlainText
+                          text: modelData.humidityText
+                          color: Qt.darker(root.barForeground, 1.4)
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: Style.font.bodySmall
+                          horizontalAlignment: Text.AlignRight
+                          anchors.verticalCenter: parent.verticalCenter
+                        }
+                      }
+
+                      MouseArea {
+                        id: dayHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.selectDay(modelData.date)
+                      }
+                    }
+                  }
+                }
+
+                Column {
+                  id: tempLegendColumn
+                  visible: root.forecastTimelineMode
+                  width: visible ? root.forecastLegendWidth : 0
+                  spacing: Math.max(1, Math.round(Style.font.caption * 0.15))
+
+                  Repeater {
+                    model: root.forecastTempLegend
+
+                    Row {
+                      required property var modelData
+                      spacing: Style.space(4)
+
+                      Rectangle {
+                        width: root.blockSize
+                        height: root.blockSize
+                        radius: Math.max(1, Math.round(root.blockSize * 0.2))
+                        color: String(modelData.color)
+                        anchors.verticalCenter: parent.verticalCenter
+                      }
+
+                      Text {
+                        textFormat: Text.PlainText
+                        text: String(modelData.label)
+                        color: Qt.darker(root.barForeground, 1.35)
+                        font.family: root.bar.fontFamily
+                        font.pixelSize: Math.max(9, Style.font.caption - 1)
+                        font.letterSpacing: 0.2
+                        anchors.verticalCenter: parent.verticalCenter
+                      }
+                    }
+                  }
+                }
+              }
+              }
           }
 
           Column {

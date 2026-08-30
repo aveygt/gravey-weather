@@ -164,6 +164,33 @@ test("forecast view labels today and builds seven rows", () => {
   eq(view.days[0].lowText, "76°")
   eq(view.days[0].highText, "85°")
   eq(view.days[0].blocks.length, 24)
+  eq(view.days[0].hourBlocks.length, 24)
+  ok(view.days[0].hourBlocks.every((block) => block.filled))
+  ok(view.days[0].hourBlocks[0].color !== "")
+})
+
+test("day hour blocks color by hourly temp", () => {
+  const hours = Model.hoursForDate(Model.parseHourlyHours(sampleReport), "2026-08-30")
+  const blocks = Model.buildDayHourBlocks(hours, true)
+  eq(blocks.length, 24)
+  eq(blocks[0].hour, 0)
+  eq(blocks[11].filled, true)
+  ok(blocks[11].color !== "")
+  const axis = Model.forecastHourAxisLabels()
+  eq(axis[0].text, "12a")
+  eq(axis[1].text, "12p")
+  eq(axis[2].text, "11p")
+})
+
+test("temp legend lists every band with unit labels", () => {
+  const imperial = Model.tempLegendEntries(true)
+  eq(imperial.length, Model.TEMP_BANDS.length)
+  eq(imperial[0].label, "95°")
+  eq(imperial[0].color, "#A01820")
+  eq(imperial[imperial.length - 1].label, "<25°")
+  const metric = Model.tempLegendEntries(false)
+  eq(metric[0].label, Model.roundedTemp(Model.toCelsius(95)) + "°")
+  eq(metric[metric.length - 1].label, "<" + Model.roundedTemp(Model.toCelsius(25)) + "°")
 })
 
 test("unit override and locale", () => {
