@@ -174,11 +174,13 @@ Panel {
   readonly property real forecastHourBarWidth: Model.TIMELINE_SLOTS * root.blockSize + Math.max(0, Model.TIMELINE_SLOTS - 1) * root.blockGap
   readonly property real forecastRangeRowWidth: root.forecastLabelWidth + root.forecastIconWidth + root.forecastTempWidth + root.forecastBarWidth + root.forecastTempWidth + root.forecastHumidityWidth + root.forecastRowGap * 5
   readonly property real forecastTimelineRowWidth: root.forecastLabelWidth + root.forecastIconWidth + root.forecastHourBarWidth + root.forecastRowGap * 2
-  readonly property real forecastRowWidth: Math.max(root.forecastRangeRowWidth, root.forecastTimelineRowWidth)
-  readonly property int forecastLegendGap: Style.space(12)
-  readonly property int forecastLegendWidth: root.blockSize + Style.space(4) + Style.space(36)
+  readonly property int forecastLegendGap: Style.space(6)
+  readonly property int forecastLegendWidth: root.blockSize + Style.space(4) + Style.space(28)
+  readonly property real forecastRowWidth: Math.max(
+    root.forecastRangeRowWidth,
+    root.forecastTimelineRowWidth + root.forecastLegendGap + root.forecastLegendWidth
+  )
   readonly property real forecastSectionWidth: root.forecastRowWidth
-    + (root.forecastTimelineMode ? root.forecastLegendGap + root.forecastLegendWidth : 0)
   readonly property real forecastLeadingWidth: root.forecastLabelWidth + root.forecastIconWidth + root.forecastRowGap
   readonly property real forecastAxisLeft: root.forecastTimelineMode
     ? root.forecastLeadingWidth
@@ -525,7 +527,7 @@ Panel {
     contentWidth: panel.fittedContentWidth(Math.max(
       Style.space(680),
       root.timelineWidth + Style.space(48),
-      root.forecastSectionWidth + Style.space(64)
+      root.forecastRowWidth + Style.space(64)
     ))
     contentHeight: panel.fittedContentHeight(weatherColumn.implicitHeight)
 
@@ -1124,36 +1126,56 @@ Panel {
               anchors.horizontalCenter: parent.horizontalCenter
               spacing: Style.space(8)
 
-              Row {
-                id: forecastModeGroup
-                spacing: Style.space(2)
+              Item {
+                width: parent.width
+                height: Math.max(forecastModeGroup.height, forecastSectionTitle.height)
 
-                Button {
-                  text: "high-low"
-                  selected: !root.forecastTimelineMode
-                  bordered: true
-                  focusable: false
-                  foreground: root.barForeground
-                  accent: Color.accent
-                  fontFamily: root.bar.fontFamily
-                  fontSize: Style.font.caption
-                  horizontalPadding: Style.space(6)
-                  verticalPadding: Style.space(1)
-                  onClicked: root.forecastMode = "range"
+                Row {
+                  id: forecastModeGroup
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: Style.space(2)
+
+                  Button {
+                    text: "high-low"
+                    selected: !root.forecastTimelineMode
+                    bordered: true
+                    focusable: false
+                    foreground: root.barForeground
+                    accent: Color.accent
+                    fontFamily: root.bar.fontFamily
+                    fontSize: Style.font.caption
+                    horizontalPadding: Style.space(6)
+                    verticalPadding: Style.space(1)
+                    onClicked: root.forecastMode = "range"
+                  }
+
+                  Button {
+                    text: "timeline"
+                    selected: root.forecastTimelineMode
+                    bordered: true
+                    focusable: false
+                    foreground: root.barForeground
+                    accent: Color.accent
+                    fontFamily: root.bar.fontFamily
+                    fontSize: Style.font.caption
+                    horizontalPadding: Style.space(6)
+                    verticalPadding: Style.space(1)
+                    onClicked: root.forecastMode = "timeline"
+                  }
                 }
 
-                Button {
-                  text: "timeline"
-                  selected: root.forecastTimelineMode
-                  bordered: true
-                  focusable: false
-                  foreground: root.barForeground
-                  accent: Color.accent
-                  fontFamily: root.bar.fontFamily
-                  fontSize: Style.font.caption
-                  horizontalPadding: Style.space(6)
-                  verticalPadding: Style.space(1)
-                  onClicked: root.forecastMode = "timeline"
+                Text {
+                  id: forecastSectionTitle
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText
+                  text: "7 DAY FORECAST"
+                  color: Qt.darker(root.barForeground, 1.35)
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.letterSpacing: 1.2
+                  font.bold: true
                 }
               }
 
@@ -1228,12 +1250,16 @@ Panel {
                 }
               }
 
-              Row {
-                spacing: root.forecastLegendGap
+              Item {
+                id: daysAndLegend
+                width: root.forecastRowWidth
+                height: forecastDaysColumn.height
 
                 Column {
                   id: forecastDaysColumn
-                  width: root.forecastRowWidth
+                  width: root.forecastTimelineMode
+                    ? root.forecastTimelineRowWidth
+                    : root.forecastRowWidth
                   spacing: 0
 
                   Repeater {
@@ -1352,35 +1378,52 @@ Panel {
                   }
                 }
 
-                Column {
+                Item {
                   id: tempLegendColumn
                   visible: root.forecastTimelineMode
-                  width: visible ? root.forecastLegendWidth : 0
-                  spacing: Math.max(1, Math.round(Style.font.caption * 0.15))
+                  anchors.right: parent.right
+                  anchors.top: forecastDaysColumn.top
+                  anchors.bottom: forecastDaysColumn.bottom
+                  width: root.forecastLegendWidth
+                  clip: true
+
+                  readonly property int bandCount: Math.max(1, root.forecastTempLegend.length)
 
                   Repeater {
                     model: root.forecastTempLegend
 
-                    Row {
+                    Item {
                       required property var modelData
-                      spacing: Style.space(4)
+                      required property int index
+                      width: tempLegendColumn.width
+                      height: tempLegendColumn.height / tempLegendColumn.bandCount
+                      y: index * height
 
-                      Rectangle {
-                        width: root.blockSize
-                        height: root.blockSize
-                        radius: Math.max(1, Math.round(root.blockSize * 0.2))
-                        color: String(modelData.color)
-                        anchors.verticalCenter: parent.verticalCenter
-                      }
+                      readonly property real swatchSize: Math.max(3, Math.min(root.blockSize, Math.floor(height * 0.75)))
+                      readonly property int labelSize: Math.max(7, Math.min(Style.font.caption - 1, Math.floor(height * 0.7)))
 
-                      Text {
-                        textFormat: Text.PlainText
-                        text: String(modelData.label)
-                        color: Qt.darker(root.barForeground, 1.35)
-                        font.family: root.bar.fontFamily
-                        font.pixelSize: Math.max(9, Style.font.caption - 1)
-                        font.letterSpacing: 0.2
+                      Row {
                         anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        spacing: Style.space(4)
+
+                        Rectangle {
+                          width: parent.parent.swatchSize
+                          height: parent.parent.swatchSize
+                          radius: Math.max(1, Math.round(width * 0.2))
+                          color: String(modelData.color)
+                          anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                          textFormat: Text.PlainText
+                          text: String(modelData.label)
+                          color: Qt.darker(root.barForeground, 1.35)
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: parent.parent.labelSize
+                          font.letterSpacing: 0.2
+                          anchors.verticalCenter: parent.verticalCenter
+                        }
                       }
                     }
                   }
