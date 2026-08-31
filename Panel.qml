@@ -810,11 +810,16 @@ Panel {
               Item {
                 id: timelineInner
                 width: timelineSection.innerWidth
-                height: timelinePad * 2 + hourRow.height + rainRow.height + tempRow.height + blockRow.height + humidRow.height + Style.space(8)
+                height: timelinePad * 2 + sunRow.height + hourRow.height + rainRow.height + tempRow.height + blockRow.height + humidRow.height + Style.space(8)
                 anchors.horizontalCenter: parent.horizontalCenter
                 clip: false
 
                 readonly property real timelinePad: Style.space(10)
+
+                function sunMarkerX(fraction) {
+                  var f = Math.max(0, Math.min(Model.TIMELINE_SLOTS, Number(fraction) || 0))
+                  return timelineSection.hoursX + f * timelineSection.hourStep + root.hourSlotWidth / 2
+                }
 
                 Repeater {
                   model: root.hourlyTimeline.hours
@@ -842,6 +847,73 @@ Panel {
                   y: timelineInner.timelinePad
                   spacing: Style.space(2)
                   z: 1
+
+                  Item {
+                    id: sunRow
+                    width: parent.width
+                    height: root.hourlyTimeline.sunEvents && root.hourlyTimeline.sunEvents.length
+                      ? Style.font.title + Style.space(2)
+                      : 0
+                    visible: height > 0
+
+                    Repeater {
+                      model: root.hourlyTimeline.sunEvents || []
+
+                      Item {
+                        required property var modelData
+                        required property int index
+                        height: sunRow.height
+                        width: sunMarkerRow.width
+                        x: {
+                          var lineX = timelineInner.sunMarkerX(modelData.fraction)
+                          var iconW = Math.max(1, sunIcon.implicitWidth)
+                          var w = sunMarkerRow.width
+                          var preferred = lineX - iconW / 2
+                          var minX = timelineSection.hoursX
+                          var maxX = timelineSection.hoursX + timelineSection.hoursWidth - w
+                          return Math.max(minX, Math.min(maxX, preferred))
+                        }
+
+                        Row {
+                          id: sunMarkerRow
+                          spacing: Style.space(4)
+                          anchors.verticalCenter: parent.verticalCenter
+
+                          Text {
+                            id: sunIcon
+                            textFormat: Text.PlainText
+                            text: modelData.icon
+                            color: root.barForeground
+                            font.family: root.bar.fontFamily
+                            font.pixelSize: Style.font.title
+                            anchors.verticalCenter: parent.verticalCenter
+                          }
+
+                          Text {
+                            textFormat: Text.PlainText
+                            text: modelData.timeLabel
+                            color: Qt.darker(root.barForeground, 1.25)
+                            font.family: root.bar.fontFamily
+                            font.pixelSize: Style.font.caption
+                            anchors.verticalCenter: parent.verticalCenter
+                          }
+                        }
+
+                        Rectangle {
+                          width: 1
+                          color: root.barForeground
+                          opacity: 0.28
+                          z: -1
+                          x: sunIcon.x + sunIcon.width / 2 - width / 2
+                          y: sunIcon.y + Math.round(sunIcon.height * 0.55)
+                          height: {
+                            var top = sunRow.mapToItem(timelineInner, x + width / 2, y).y
+                            return Math.max(0, timelineInner.height - top - timelineInner.timelinePad)
+                          }
+                        }
+                      }
+                    }
+                  }
 
                   Row {
                     id: hourRow

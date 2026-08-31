@@ -34,7 +34,25 @@ const sampleReport = {
     weather_code: [81, 3, 95, 95, 95, 53, 96],
     temperature_2m_max: [29.3, 29.6, 32.8, 32.8, 32.2, 26.9, 30.0],
     temperature_2m_min: [24.4, 23.9, 24.8, 25.3, 25.6, 23.4, 24.1],
-    relative_humidity_2m_mean: [88, 89, 78, 78, 77, 88, 84]
+    relative_humidity_2m_mean: [88, 89, 78, 78, 77, 88, 84],
+    sunrise: [
+      "2026-08-30T06:58",
+      "2026-08-31T06:59",
+      "2026-09-01T06:59",
+      "2026-09-02T07:00",
+      "2026-09-03T07:00",
+      "2026-09-04T07:01",
+      "2026-09-05T07:01"
+    ],
+    sunset: [
+      "2026-08-30T19:42",
+      "2026-08-31T19:41",
+      "2026-09-01T19:40",
+      "2026-09-02T19:39",
+      "2026-09-03T19:38",
+      "2026-09-04T19:37",
+      "2026-09-05T19:36"
+    ]
   },
   hourly: (function() {
     const hourly = { time: [], temperature_2m: [], relative_humidity_2m: [], precipitation: [], weather_code: [] }
@@ -243,6 +261,27 @@ test("hourly timeline is one block per hour", () => {
   eq(timeline.hours[0].humidityText, "90%")
   eq(timeline.readings.length, 24)
   eq(timeline.hours[11].weatherIcon, "")
+  eq(timeline.sunEvents.length, 2)
+  eq(timeline.sunEvents[0].kind, "sunrise")
+  eq(timeline.sunEvents[0].timeLabel, "6:58a")
+  eq(timeline.sunEvents[0].fraction, 6 + 58 / 60)
+  eq(timeline.sunEvents[1].kind, "sunset")
+  eq(timeline.sunEvents[1].timeLabel, "7:42p")
+  eq(timeline.sunEvents[1].fraction, 19 + 42 / 60)
+})
+
+test("sun event helpers parse ISO clocks", () => {
+  eq(Model.parseIsoClock("2026-08-30T06:58"), { hour: 6, minute: 58, fraction: 6 + 58 / 60 })
+  eq(Model.parseIsoClock("2026-08-30T19:42:00"), { hour: 19, minute: 42, fraction: 19 + 42 / 60 })
+  eq(Model.parseIsoClock("bad"), null)
+  eq(Model.clockLabel(6, 58), "6:58a")
+  eq(Model.clockLabel(19, 42), "7:42p")
+  eq(Model.clockLabel(0, 5), "12:05a")
+  eq(Model.clockLabel(12, 0), "12:00p")
+  const events = Model.sunEventsForDate(sampleReport, "2026-08-31")
+  eq(events.length, 2)
+  eq(events[0].timeLabel, "6:59a")
+  eq(events[1].timeLabel, "7:41p")
 })
 
 test("timeline shows thunder instead of rain for storms", () => {
