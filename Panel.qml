@@ -21,6 +21,7 @@ Panel {
     setCenterHoverRevealSuppressed(false)
     root.controller.show()
     locationFile.reload()
+    root.syncClock()
     root.refresh()
   }
 
@@ -28,6 +29,7 @@ Panel {
     openedFromHotkey = true
     root.controller.show()
     locationFile.reload()
+    root.syncClock()
     root.refresh()
     Qt.callLater(function() {
       if (root.opened) setCenterHoverRevealSuppressed(true)
@@ -109,9 +111,9 @@ Panel {
   property string forecastMode: "range"
   readonly property bool forecastTimelineMode: forecastMode === "timeline"
 
-  readonly property string todayString: Qt.formatDate(new Date(), "yyyy-MM-dd")
-  readonly property int currentHour: parseInt(Qt.formatDateTime(new Date(), "H"), 10)
-  readonly property int currentMinute: parseInt(Qt.formatDateTime(new Date(), "m"), 10)
+  property string todayString: ""
+  property int currentHour: 0
+  property int currentMinute: 0
   readonly property bool useImperial: Model.shouldUseImperial(setting("unit", "Auto"), Qt.locale().name)
   readonly property int refreshMinutes: Math.max(1, parseInt(setting("refreshMinutes", 15), 10) || 15)
   readonly property bool showTempInBar: setting("showTempInBar", true) !== false
@@ -236,7 +238,24 @@ Panel {
     Qt.callLater(refresh)
   }
 
+  function syncClock() {
+    var now = new Date()
+    var nextToday = Qt.formatDate(now, "yyyy-MM-dd")
+    var nextHour = parseInt(Qt.formatDateTime(now, "H"), 10)
+    var nextMinute = parseInt(Qt.formatDateTime(now, "m"), 10)
+    if (isNaN(nextHour)) nextHour = 0
+    if (isNaN(nextMinute)) nextMinute = 0
+    if (todayString !== nextToday) {
+      if (!selectedDate || selectedDate === todayString)
+        selectedDate = nextToday
+      todayString = nextToday
+    }
+    currentHour = nextHour
+    currentMinute = nextMinute
+  }
+
   function refresh() {
+    syncClock()
     forecastRetries = 0
     if (hasConfiguredCoordinates) {
       startForecast(configuredLocationState.latitude, configuredLocationState.longitude)
@@ -493,6 +512,15 @@ Panel {
         Qt.callLater(root.refresh)
       }
     }
+  }
+
+  Timer {
+    id: clockTimer
+    interval: 30 * 1000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: root.syncClock()
   }
 
   Timer {
