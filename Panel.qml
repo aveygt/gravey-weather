@@ -35,9 +35,10 @@ Panel {
   }
 
   function close() {
-    setCenterHoverRevealSuppressed(false)
-    if (root.editingLocation) root.cancelEditingLocation()
+    // Hide first so a setter failure cannot leave the exclusive overlay stuck.
     root.controller.hide()
+    if (root.editingLocation) root.cancelEditingLocation()
+    setCenterHoverRevealSuppressed(false)
   }
 
   function toggle() {
@@ -52,7 +53,13 @@ Panel {
   }
 
   function setCenterHoverRevealSuppressed(value) {
-    if (root.bar && "centerHoverRevealSuppressed" in root.bar)
+    // Plugin bar API exposes this as a readonly property with a setter
+    // method. Assigning the property throws and aborts close() before the
+    // KeyboardPanel overlay can hide, which leaves a fullscreen exclusive
+    // grab that blocks all mouse clicks.
+    if (root.bar && typeof root.bar.setCenterHoverRevealSuppressed === "function")
+      root.bar.setCenterHoverRevealSuppressed(value)
+    else if (root.bar && "centerHoverRevealSuppressed" in root.bar)
       root.bar.centerHoverRevealSuppressed = value
   }
 
