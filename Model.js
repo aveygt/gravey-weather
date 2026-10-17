@@ -157,11 +157,33 @@ function colorForDisplayTemp(temp, useImperial) {
   return colorForTempF(useImperial ? temp : toFahrenheit(temp))
 }
 
+function tempLegendEntries(useImperial) {
+  var imperial = useImperial === true
+  var entries = []
+  for (var i = 0; i < TEMP_BANDS.length; i++) {
+    var band = TEMP_BANDS[i]
+    var minF = band.min
+    var label
+    if (!isFinite(minF)) {
+      label = imperial ? "<25\u00b0" : ("<" + roundedTemp(toCelsius(25)) + "\u00b0")
+    } else {
+      var display = imperial ? minF : roundedTemp(toCelsius(minF))
+      label = display + "\u00b0"
+    }
+    entries.push({
+      color: band.color,
+      label: label,
+      minF: isFinite(minF) ? minF : null
+    })
+  }
+  return entries
+}
+
 function openMeteoForecastUrl(latitude, longitude) {
   return "https://api.open-meteo.com/v1/forecast"
     + "?latitude=" + encodeURIComponent(String(latitude))
     + "&longitude=" + encodeURIComponent(String(longitude))
-    + "&daily=weather_code,temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean,relative_humidity_2m_max"
+    + "&daily=weather_code,temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean,relative_humidity_2m_max,sunrise,sunset"
     + "&hourly=temperature_2m,relative_humidity_2m,precipitation,weather_code"
     + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
     + "&forecast_days=7"
@@ -548,6 +570,66 @@ function hourLabel(hour) {
   return hour12 + (h < 12 ? "a" : "p")
 }
 
+function parseIsoClock(iso) {
+  var match = String(iso || "").match(/T(\d{2}):(\d{2})/)
+  if (!match) return null
+  var hour = parseInt(match[1], 10)
+  var minute = parseInt(match[2], 10)
+  if (isNaN(hour) || isNaN(minute)) return null
+  hour = ((hour % 24) + 24) % 24
+  minute = Math.max(0, Math.min(59, minute))
+  return { hour: hour, minute: minute, fraction: hour + minute / 60 }
+}
+
+function clockLabel(hour, minute) {
+  var h = parseInt(hour, 10)
+  var m = parseInt(minute, 10)
+  if (isNaN(h)) return ""
+  if (isNaN(m)) m = 0
+  h = ((h % 24) + 24) % 24
+  m = Math.max(0, Math.min(59, m))
+  var hour12 = h % 12
+  if (hour12 === 0) hour12 = 12
+  var mm = String(m)
+  if (mm.length < 2) mm = "0" + mm
+  return hour12 + ":" + mm + (h < 12 ? "a" : "p")
+}
+
+function sunEventsForDate(report, dateString) {
+  var daily = report && report.daily ? report.daily : null
+  if (!daily || !daily.time || !daily.time.length) return []
+  var date = String(dateString || "").slice(0, 10)
+  var index = -1
+  for (var i = 0; i < daily.time.length; i++) {
+    if (String(daily.time[i]).slice(0, 10) === date) {
+      index = i
+      break
+    }
+  }
+  if (index < 0) return []
+
+  var events = []
+  var kinds = [
+    { key: "sunrise", kind: "sunrise", icon: "" },
+    { key: "sunset", kind: "sunset", icon: "" }
+  ]
+  for (var k = 0; k < kinds.length; k++) {
+    var series = daily[kinds[k].key]
+    if (!series || series[index] === undefined || series[index] === null) continue
+    var clock = parseIsoClock(series[index])
+    if (!clock) continue
+    events.push({
+      kind: kinds[k].kind,
+      icon: kinds[k].icon,
+      timeLabel: clockLabel(clock.hour, clock.minute),
+      hour: clock.hour,
+      minute: clock.minute,
+      fraction: clock.fraction
+    })
+  }
+  return events
+}
+
 function timelineTitle(dateString, todayString, formatter) {
   if (!dateString) return "Today"
   if (String(dateString).slice(0, 10) === String(todayString || "").slice(0, 10)) return "Today"
@@ -685,7 +767,8 @@ function buildHourlyTimeline(report, dateString, options) {
     date: date,
     title: timelineTitle(date, today, formatter),
     hours: hours,
-    readings: hours
+    readings: hours,
+    sunEvents: sunEventsForDate(report, date)
   }
 }
 
@@ -799,6 +882,32 @@ function buildRangeBlocks(dayLow, dayHigh, scaleMin, scaleMax, blockCount, useIm
   return blocks
 }
 
+function buildDayHourBlocks(hourlySlots, useImperial) {
+  var slots = hourlySlots || []
+  var blocks = []
+  for (var hour = 0; hour < TIMELINE_SLOTS; hour++) {
+    var item = hour < slots.length ? slots[hour] : null
+    var temp = displayTempForHour(item, useImperial)
+    var hasTemp = temp !== "" && temp !== undefined && temp !== null
+    blocks.push({
+      filled: hasTemp,
+      ch: hasTemp ? BLOCK_CHAR : EMPTY_CHAR,
+      temp: hasTemp ? temp : "",
+      hour: hour,
+      color: hasTemp ? colorForDisplayTemp(temp, useImperial) : ""
+    })
+  }
+  return blocks
+}
+
+function forecastHourAxisLabels() {
+  return [
+    { hour: 0, text: hourLabel(0) },
+    { hour: 12, text: hourLabel(12) },
+    { hour: 23, text: hourLabel(23) }
+  ]
+}
+
 function buildForecastView(report, options) {
   options = options || {}
   var today = options.today || ""
@@ -807,6 +916,7 @@ function buildForecastView(report, options) {
   var formatter = options.dayFormatter
   var days = parseForecastDays(report)
   var scale = weekScale(days, useImperial)
+  var allHours = parseHourlyHours(report)
   var rows = []
 
   for (var i = 0; i < days.length; i++) {
@@ -823,7 +933,8 @@ function buildForecastView(report, options) {
       highText: high + "\u00b0",
       humidity: day.humidity,
       humidityText: day.humidity === "" || day.humidity === undefined || day.humidity === null ? "" : day.humidity + "%",
-      blocks: buildRangeBlocks(low, high, scale.min, scale.max, blockCount, useImperial)
+      blocks: buildRangeBlocks(low, high, scale.min, scale.max, blockCount, useImperial),
+      hourBlocks: buildDayHourBlocks(hoursForDate(allHours, day.date), useImperial)
     })
   }
 
@@ -898,6 +1009,7 @@ if (typeof module !== "undefined") {
     forecastDayLabel: forecastDayLabel,
     colorForTempF: colorForTempF,
     colorForDisplayTemp: colorForDisplayTemp,
+    tempLegendEntries: tempLegendEntries,
     openMeteoForecastUrl: openMeteoForecastUrl,
     nwsActiveAlertsUrl: nwsActiveAlertsUrl,
     nhcCurrentStormsUrl: nhcCurrentStormsUrl,
@@ -919,6 +1031,9 @@ if (typeof module !== "undefined") {
     hourFromIso: hourFromIso,
     dateFromIso: dateFromIso,
     hourLabel: hourLabel,
+    parseIsoClock: parseIsoClock,
+    clockLabel: clockLabel,
+    sunEventsForDate: sunEventsForDate,
     timelineTitle: timelineTitle,
     resolveSelectedDate: resolveSelectedDate,
     parseHourlyHours: parseHourlyHours,
@@ -932,6 +1047,8 @@ if (typeof module !== "undefined") {
     weekScale: weekScale,
     clampedBlockCount: clampedBlockCount,
     buildRangeBlocks: buildRangeBlocks,
+    buildDayHourBlocks: buildDayHourBlocks,
+    forecastHourAxisLabels: forecastHourAxisLabels,
     buildForecastView: buildForecastView,
     currentIcon: currentIcon,
     barLabel: barLabel,
